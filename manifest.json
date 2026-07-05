@@ -1,0 +1,24 @@
+{
+  "name": "Weatheria Dashboard",
+  "short_name": "Weatheria",
+  "description": "Premium real-time weather analytics dashboard with dynamic canvas background overlays.",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#0f172a",
+  "theme_color": "#0f172a",
+  "orientation": "any",
+  "icons": [
+    {
+      "src": "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='192' height='192' viewBox='0 0 100 100'><rect width='100' height='100' fill='%230f172a'/><circle cx='50' cy='50' r='25' fill='%23f59e0b'/><path d='M30,70 Q50,55 70,70' fill='none' stroke='%2338bdf8' stroke-width='6'/></svg>",
+      "sizes": "192x192",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='512' height='512' viewBox='0 0 100 100'><rect width='100' height='100' fill='%230f172a'/><circle cx='50' cy='50' r='25' fill='%23f59e0b'/><path d='M30,70 Q50,55 70,70' fill='none' stroke='%2338bdf8' stroke-width='6'/></svg>",
+      "sizes": "512x512",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

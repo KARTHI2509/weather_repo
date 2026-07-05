@@ -1,0 +1,676 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Weather Dashboard</title>
+
+  <!-- Programmatic PWA Cache Buster to resolve caching deadlocks -->
+  <script>
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.getRegistrations().then(function(registrations) {
+        for(let registration of registrations) {
+          registration.unregister();
+        }
+      });
+    }
+    if ('caches' in window) {
+      caches.keys().then(function(names) {
+        for (let name of names) {
+          caches.delete(name);
+        }
+      });
+    }
+  </script>
+
+  <!-- Google Font: Plus Jakarta Sans -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+
+  <!-- Font Awesome Icons CDN -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" integrity="sha512-iecdLmaskl7CVkqkXNQ/ZH/XLlvWZOJyj7Yy7tcenmpD1ypASozpmT/E0iPtmFIB46ZmdtAc9eNBvH0H/ZpiBw==" crossorigin="anonymous" referrerpolicy="no-referrer" />
+
+  <!-- Leaflet Map CSS -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
+  <!-- Leaflet Map JS -->
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+  
+  <!-- Chart.js CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+  <!-- Link Custom CSS Stylesheet -->
+  <link rel="stylesheet" href="css/style.css">
+
+  <!-- Link Custom JS Script as ES Module -->
+  <script type="module" src="js/app.js"></script>
+
+  <!-- PWA Manifest & Meta Tags -->
+  <link rel="manifest" href="manifest.json">
+  <meta name="theme-color" content="#0f172a">
+  <meta name="description" content="Weatheria Dashboard - Premium real-time weather analytics with dynamic canvas backgrounds.">
+  <link rel="apple-touch-icon" href="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180' viewBox='0 0 100 100'><rect width='100' height='100' fill='%230f172a'/><circle cx='50' cy='50' r='25' fill='%23f59e0b'/></svg>">
+</head>
+<body class="dark">
+
+  <!-- Canvas overlay container for background particle animations -->
+  <canvas id="weatherEffectsCanvas" style="position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; pointer-events: none; z-index: -1;"></canvas>
+
+  <div class="container" id="dashboardContainer">
+    
+    <!-- 1. Navigation Bar -->
+    <nav class="navbar glass slide-down" style="overflow: visible !important; z-index: 1010 !important;">
+      <div class="nav-logo float">
+        <i class="fa-solid fa-cloud-sun-rain" style="color: var(--accent);"></i>
+        <span>Weatheria</span>
+      </div>
+
+      <!-- Search Form supporting click and enter -->
+      <form id="searchForm" class="search-container" style="overflow: visible !important;">
+        <div class="search-input-wrapper" style="overflow: visible !important;">
+          <i class="fa-solid fa-magnifying-glass search-icon"></i>
+          <input type="text" id="searchInput" class="search-bar-ui" placeholder="Search City, State, ZIP..." aria-label="Search location" autocomplete="off">
+          <div id="searchSuggestions" class="suggestions-dropdown hidden"></div>
+        </div>
+        <button type="submit" class="icon-btn" id="searchBtn" aria-label="Search button">
+          <i class="fa-solid fa-arrow-right search-btn-arrow"></i>
+          <i class="fa-solid fa-circle-notch fa-spin search-btn-spinner" style="display: none;"></i>
+        </button>
+      </form>
+
+      <div class="nav-controls">
+        <!-- Detect Location Hook -->
+        <button id="locateBtn" class="icon-btn" title="Detect Current Location">
+          <i class="fa-solid fa-location-crosshairs"></i>
+        </button>
+        <!-- Settings Modal trigger button -->
+        <button id="settingsBtn" class="icon-btn" title="Open Settings">
+          <i class="fa-solid fa-gear"></i>
+        </button>
+        <!-- Toggle Loading Skeletons preview -->
+        <button id="toggleLoaderBtn" class="icon-btn" title="Toggle Shimmer Skeletons">
+          <i class="fa-solid fa-wand-magic-sparkles"></i>
+        </button>
+        <!-- Unit Toggle -->
+        <button id="unitToggleBtn" class="icon-btn" title="Toggle temperature unit">
+          <span style="font-weight: 700;">°C</span>
+        </button>
+        <!-- Theme Toggle -->
+        <button id="themeToggleBtn" class="icon-btn" title="Toggle theme">
+          <i class="fa-solid fa-moon fa-spin-hover"></i>
+        </button>
+        <!-- Profile Icon -->
+        <div class="profile-avatar">K</div>
+      </div>
+    </nav>
+
+    <!-- 2. Hero Greeting Section -->
+    <header class="section hero-section fade-up" style="animation-delay: 0.1s;">
+      <h2 id="greetingText">Good Morning ☀️</h2>
+      <p>Weather Dashboard &bull; Stay ahead of the weather.</p>
+    </header>
+
+    <!-- Severe Weather Alerts Container -->
+    <div id="alertsContainer" class="section flex" style="flex-direction: column; gap: var(--spacing-internal); width: 100%;">
+      <!-- Severe warnings appear dynamically -->
+    </div>
+
+    <!-- Layout Grid: Two Columns on Large screens -->
+    <div class="dashboard-grid-2col section">
+      
+      <!-- LEFT COLUMN: Current Weather Card -->
+      <aside class="flex" style="flex-direction: column; gap: var(--spacing-internal);">
+        <h3 style="font-size: var(--text-card-title); font-weight: 600; margin-bottom: 8px;"><i class="fa-solid fa-location-dot"></i> Current Station</h3>
+        
+        <div class="glass current-weather-card fade-up" id="currentWeatherCard" style="animation-delay: 0.2s; flex-grow: 1;">
+          
+          <!-- Normal Content View -->
+          <div class="card-content" style="width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center;">
+            <div id="currentCity" style="font-size: 1.1rem; font-weight: 600;">Hyderabad</div>
+            <div id="currentCountry" style="font-size: 0.85rem; color: var(--subtext);">India</div>
+            
+            <div id="currentWeatherIcon" class="rotate-slow" style="font-size: 5rem; color: var(--accent); margin: 16px 0; display: inline-block;">
+              ☀️
+            </div>
+            
+            <div class="current-temp-large" id="currentTemp" data-temp="31">31°C</div>
+            
+            <div id="currentDescription" style="font-weight: 600; font-size: 1.1rem; margin-bottom: 4px; text-transform: capitalize;">Sunny</div>
+            <div style="font-size: 0.85rem; color: var(--subtext); margin-bottom: 16px;">
+              Feels Like <span id="currentFeelsLike" class="temp-val" data-temp="33">33°C</span>
+            </div>
+            
+            <div style="border-top: 1px solid var(--border); width: 100%; padding-top: 16px; font-size: 0.85rem; color: var(--subtext); display: flex; justify-content: space-between;">
+              <span><i class="fa-regular fa-calendar"></i> <span id="currentDate">Tuesday</span></span>
+              <span><i class="fa-regular fa-clock"></i> <span id="currentTime">2:45 PM</span></span>
+            </div>
+          </div>
+
+          <!-- Skeleton Shimmer Loader -->
+          <div class="card-skeleton">
+            <div class="shimmer-bg shimmer-text" style="width: 40%; align-self: center;"></div>
+            <div class="shimmer-bg shimmer-text" style="width: 25%; align-self: center; height: 12px;"></div>
+            <div class="shimmer-bg shimmer-circle" style="width: 80px; height: 80px; align-self: center; margin: 16px 0;"></div>
+            <div class="shimmer-bg shimmer-text" style="width: 50%; align-self: center; height: 40px; margin-bottom: 12px;"></div>
+            <div class="shimmer-bg shimmer-text" style="width: 30%; align-self: center;"></div>
+            <div style="border-top: 1px solid var(--border); width: 100%; padding-top: 16px; display: flex; justify-content: space-between;">
+              <div class="shimmer-bg shimmer-text" style="width: 30%; height: 12px;"></div>
+              <div class="shimmer-bg shimmer-text" style="width: 30%; height: 12px;"></div>
+            </div>
+          </div>
+
+        </div>
+      </aside>
+
+      <!-- RIGHT COLUMN: Highlights Grid -->
+      <section class="flex" style="flex-direction: column; gap: var(--spacing-internal);">
+        <h3 style="font-size: var(--text-card-title); font-weight: 600; margin-bottom: 8px;"><i class="fa-solid fa-circle-info"></i> Today's Highlights</h3>
+        
+        <div class="highlights-grid fade-up" style="animation-delay: 0.3s;">
+          
+          <!-- Highlight 1: Humidity -->
+          <div class="glass highlight-card" id="cardHumidity">
+            <div class="card-content">
+              <div class="highlight-card-header">
+                <i class="fa-solid fa-droplet"></i>
+                <span>Humidity</span>
+              </div>
+              <div class="highlight-card-value" id="highlightHumidity">62%</div>
+              <div class="highlight-card-desc">Atmosphere is moderately comfortable.</div>
+            </div>
+            <div class="card-skeleton">
+              <div class="shimmer-bg shimmer-text" style="width: 50%;"></div>
+              <div class="shimmer-bg shimmer-text" style="width: 40%; height: 28px; margin: 12px 0 6px 0;"></div>
+              <div class="shimmer-bg shimmer-text" style="width: 85%; height: 12px;"></div>
+            </div>
+          </div>
+
+          <!-- Highlight 2: Wind Speed -->
+          <div class="glass highlight-card" id="cardWind">
+            <div class="card-content">
+              <div class="highlight-card-header">
+                <i class="fa-solid fa-wind"></i>
+                <span>Wind Speed</span>
+              </div>
+              <div class="highlight-card-value" id="highlightWindSpeed">15 km/h</div>
+              <div class="highlight-card-desc">Blows from Northeast (NE).</div>
+            </div>
+            <div class="card-skeleton">
+              <div class="shimmer-bg shimmer-text" style="width: 50%;"></div>
+              <div class="shimmer-bg shimmer-text" style="width: 40%; height: 28px; margin: 12px 0 6px 0;"></div>
+              <div class="shimmer-bg shimmer-text" style="width: 85%; height: 12px;"></div>
+            </div>
+          </div>
+
+          <!-- Highlight 3: Air Pressure -->
+          <div class="glass highlight-card" id="cardPressure">
+            <div class="card-content">
+              <div class="highlight-card-header">
+                <i class="fa-solid fa-gauge"></i>
+                <span>Air Pressure</span>
+              </div>
+              <div class="highlight-card-value" id="highlightPressure">1012 hPa</div>
+              <div class="highlight-card-desc">Standard sea-level atmospheric force.</div>
+            </div>
+            <div class="card-skeleton">
+              <div class="shimmer-bg shimmer-text" style="width: 50%;"></div>
+              <div class="shimmer-bg shimmer-text" style="width: 40%; height: 28px; margin: 12px 0 6px 0;"></div>
+              <div class="shimmer-bg shimmer-text" style="width: 85%; height: 12px;"></div>
+            </div>
+          </div>
+
+          <!-- Highlight 4: Visibility -->
+          <div class="glass highlight-card" id="cardVisibility">
+            <div class="card-content">
+              <div class="highlight-card-header">
+                <i class="fa-solid fa-eye"></i>
+                <span>Visibility</span>
+              </div>
+              <div class="highlight-card-value" id="highlightVisibility">10 km</div>
+              <div class="highlight-card-desc">Perfect atmospheric clarity today.</div>
+            </div>
+            <div class="card-skeleton">
+              <div class="shimmer-bg shimmer-text" style="width: 50%;"></div>
+              <div class="shimmer-bg shimmer-text" style="width: 40%; height: 28px; margin: 12px 0 6px 0;"></div>
+              <div class="shimmer-bg shimmer-text" style="width: 85%; height: 12px;"></div>
+            </div>
+          </div>
+
+          <!-- Highlight 5: Radial UV Index Gauge -->
+          <div class="glass highlight-card flex" style="flex-direction: column; justify-content: space-between; align-items: center; text-align: center;">
+            <div class="highlight-card-header" style="align-self: flex-start; width: 100%;">
+              <i class="fa-solid fa-sun-plant-wilt"></i>
+              <span>UV Index</span>
+            </div>
+            <div class="radial-gauge-container" style="margin: 12px 0;">
+              <svg class="radial-gauge" viewBox="0 0 36 36">
+                <path class="gauge-bg" d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" />
+                <path class="gauge-fill" id="uvGaugeFill" stroke-dasharray="0, 100" d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" />
+              </svg>
+              <div class="gauge-value" id="highlightUV">2</div>
+            </div>
+            <div class="highlight-card-desc" id="uvCategoryDesc" style="font-weight: 700; color: var(--accent);">Low Risk</div>
+          </div>
+
+          <!-- Highlight 6: Radial Air Quality (AQI) Gauge -->
+          <div class="glass highlight-card flex" style="flex-direction: column; justify-content: space-between; align-items: center; text-align: center;">
+            <div class="highlight-card-header" style="align-self: flex-start; width: 100%;">
+              <i class="fa-solid fa-mask-face"></i>
+              <span>Air Quality (AQI)</span>
+            </div>
+            <div class="radial-gauge-container" style="margin: 12px 0;">
+              <svg class="radial-gauge" viewBox="0 0 36 36">
+                <path class="gauge-bg" d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" />
+                <path class="gauge-fill" id="aqiGaugeFill" stroke-dasharray="0, 100" d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" />
+              </svg>
+              <div class="gauge-value" id="highlightAQI">42</div>
+            </div>
+            <div class="highlight-card-desc" id="aqiCategoryDesc" style="font-weight: 700; color: var(--accent);">Good</div>
+          </div>
+
+          <!-- Highlight 7: Dew Point -->
+          <div class="glass highlight-card">
+            <div class="card-content">
+              <div class="highlight-card-header">
+                <i class="fa-solid fa-temperature-half"></i>
+                <span>Dew Point</span>
+              </div>
+              <div class="highlight-card-value"><span id="highlightDewPoint" class="temp-val" data-temp="21">21°C</span></div>
+              <div class="highlight-card-desc">Humidity saturation point.</div>
+            </div>
+            <div class="card-skeleton">
+              <div class="shimmer-bg shimmer-text" style="width: 50%;"></div>
+              <div class="shimmer-bg shimmer-text" style="width: 40%; height: 28px; margin: 12px 0 6px 0;"></div>
+              <div class="shimmer-bg shimmer-text" style="width: 85%; height: 12px;"></div>
+            </div>
+          </div>
+
+          <!-- Highlight 8: Cloud Coverage -->
+          <div class="glass highlight-card">
+            <div class="card-content">
+              <div class="highlight-card-header">
+                <i class="fa-solid fa-cloud"></i>
+                <span>Cloud Coverage</span>
+              </div>
+              <div class="highlight-card-value" id="highlightClouds">20%</div>
+              <div class="highlight-card-desc">Sky is mostly clear and bright.</div>
+            </div>
+            <div class="card-skeleton">
+              <div class="shimmer-bg shimmer-text" style="width: 50%;"></div>
+              <div class="shimmer-bg shimmer-text" style="width: 40%; height: 28px; margin: 12px 0 6px 0;"></div>
+              <div class="shimmer-bg shimmer-text" style="width: 85%; height: 12px;"></div>
+            </div>
+          </div>
+
+        </div>
+      </section>
+      
+    </div>
+
+    <!-- 5. Hourly Forecast (Dynamic Horizontal Scroll) -->
+    <section class="section flex" style="flex-direction: column; gap: var(--spacing-internal);">
+      <h3 style="font-size: var(--text-card-title); font-weight: 600;"><i class="fa-regular fa-clock"></i> Hourly Forecast (Next 72 Hours)</h3>
+      
+      <div class="glass fade-up" id="hourlyForecastSection">
+        
+        <div class="card-content">
+          <div class="hourly-scroll-container" id="hourlyForecastContainer">
+            <!-- Dynamically populated via script -->
+          </div>
+        </div>
+
+        <!-- Hourly Skeleton Loader -->
+        <div class="card-skeleton">
+          <div style="display: flex; gap: var(--spacing-internal); overflow: hidden; width: 100%;">
+            <div style="flex: 0 0 100px; display: flex; flex-direction: column; gap: 12px; align-items: center;">
+              <div class="shimmer-bg shimmer-text" style="width: 60%; height: 14px;"></div>
+              <div class="shimmer-bg shimmer-circle" style="width: 32px; height: 32px;"></div>
+              <div class="shimmer-bg shimmer-text" style="width: 40%; height: 16px;"></div>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- Weather Charts Trend Visualization section -->
+    <section class="section flex" style="flex-direction: column; gap: var(--spacing-internal);">
+      <h3 style="font-size: var(--text-card-title); font-weight: 600;"><i class="fa-solid fa-chart-line"></i> Forecast Trends Analysis</h3>
+      
+      <div class="glass fade-up" style="padding: var(--spacing-padding); display: flex; flex-direction: column; gap: 16px;">
+        <div id="chartTabs" style="display: flex; gap: 8px; border-bottom: 1px solid var(--border); padding-bottom: 12px; flex-wrap: wrap;">
+          <button class="glass chart-tab-btn active" data-chart="temp" style="padding: 6px 12px; font-size: 12px; font-weight: 700; border-radius: var(--radius-sm); border: 1px solid var(--border); cursor: pointer; color: var(--text);"><i class="fa-solid fa-temperature-high"></i> Temp</button>
+          <button class="glass chart-tab-btn" data-chart="humidity" style="padding: 6px 12px; font-size: 12px; font-weight: 700; border-radius: var(--radius-sm); border: 1px solid var(--border); cursor: pointer; color: var(--text);"><i class="fa-solid fa-droplet"></i> Humidity</button>
+          <button class="glass chart-tab-btn" data-chart="wind" style="padding: 6px 12px; font-size: 12px; font-weight: 700; border-radius: var(--radius-sm); border: 1px solid var(--border); cursor: pointer; color: var(--text);"><i class="fa-solid fa-wind"></i> Wind</button>
+          <button class="glass chart-tab-btn" data-chart="pressure" style="padding: 6px 12px; font-size: 12px; font-weight: 700; border-radius: var(--radius-sm); border: 1px solid var(--border); cursor: pointer; color: var(--text);"><i class="fa-solid fa-gauge"></i> Pressure</button>
+        </div>
+        <div style="position: relative; height: 260px; width: 100%;">
+          <canvas id="weatherChart"></canvas>
+        </div>
+      </div>
+    </section>
+
+    <!-- 6. Seven Day Forecast (Dynamic List) -->
+    <section class="section flex" style="flex-direction: column; gap: var(--spacing-internal);">
+      <h3 style="font-size: var(--text-card-title); font-weight: 600;"><i class="fa-regular fa-calendar-days"></i> 7-Day Forecast</h3>
+      
+      <div class="glass fade-up" id="dailyForecastSection">
+        
+        <div class="card-content">
+          <div class="forecast-list" id="dailyForecastContainer" style="width: 100%;">
+            <!-- Dynamically populated via script -->
+          </div>
+        </div>
+
+        <!-- 7-Day Skeleton Loader -->
+        <div class="card-skeleton">
+          <div style="display: flex; flex-direction: column; gap: 12px; width: 100%;">
+            <div style="display: grid; grid-template-columns: 100px 50px 1fr 100px; gap: 16px; align-items: center;">
+              <div class="shimmer-bg shimmer-text" style="width: 80%; height: 14px;"></div>
+              <div class="shimmer-bg shimmer-circle" style="width: 24px; height: 24px;"></div>
+              <div class="shimmer-bg shimmer-text" style="width: 50%; height: 12px;"></div>
+              <div class="shimmer-bg shimmer-text" style="width: 60%; height: 14px; justify-self: end;"></div>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- Row layout for Sunrise & Sunset, Wind Details, and Precipitation -->
+    <div class="grid section" id="detailsTripleGrid" style="grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: var(--spacing-gap);">
+      
+      <!-- 7. Sunrise/Sunset Card -->
+      <article class="glass flex fade-up" id="currentSunriseCard" style="flex-direction: column; justify-content: space-between; min-height: 250px;">
+        <h3 style="font-size: var(--text-card-title); font-weight: 600; margin-bottom: 8px;"><i class="fa-solid fa-circle-half-stroke"></i> Sunrise & Sunset</h3>
+        
+        <div class="card-content" style="width: 100%;">
+          <div class="solar-arc-container">
+            <div class="solar-arc"></div>
+            <div class="solar-sun" id="solarSun"></div>
+          </div>
+          <div style="display: flex; justify-content: space-between; font-size: 0.85rem; font-weight: 600;">
+            <div>
+              <div style="color: var(--subtext); font-size: 11px;">SUNRISE</div>
+              <div id="sunriseTime">6:05 AM</div>
+            </div>
+            <div style="text-align: center;">
+              <div style="color: var(--subtext); font-size: 11px;">DAY LENGTH</div>
+              <div id="dayLength">12h 48m</div>
+            </div>
+            <div style="text-align: right;">
+              <div style="color: var(--subtext); font-size: 11px;">SUNSET</div>
+              <div id="sunsetTime">6:53 PM</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card-skeleton">
+          <div class="shimmer-bg shimmer-text" style="width: 50%;"></div>
+          <div class="shimmer-bg shimmer-text" style="width: 100%; height: 80px; margin: 16px 0;"></div>
+        </div>
+      </article>
+
+      <!-- 8. Wind Details Card -->
+      <article class="glass flex fade-up" id="currentWindCard" style="flex-direction: column; justify-content: space-between; min-height: 250px;">
+        <h3 style="font-size: var(--text-card-title); font-weight: 600; margin-bottom: 8px;"><i class="fa-solid fa-circle-compass"></i> Wind Details</h3>
+        
+        <div class="card-content" style="width: 100%; display: flex; align-items: center; justify-content: space-between;">
+          <div class="compass-container" style="flex: 1;">
+            <div class="compass-dial">
+              <span class="compass-dial-east">E</span>
+              <span class="compass-dial-west">W</span>
+              <div class="compass-needle" id="compassNeedle"></div>
+            </div>
+          </div>
+          <div style="flex: 1; display: flex; flex-direction: column; gap: 8px; font-size: 0.85rem;">
+            <div>
+              <span style="color: var(--subtext);">Direction:</span>
+              <strong style="float: right;" id="windDirectionText">NE (45°)</strong>
+            </div>
+            <div>
+              <span style="color: var(--subtext);">Speed:</span>
+              <strong style="float: right;" id="windSpeedText">15 km/h</strong>
+            </div>
+            <div>
+              <span style="color: var(--subtext);">Gusts:</span>
+              <strong style="float: right;" id="windGustText">22 km/h</strong>
+            </div>
+          </div>
+        </div>
+
+        <div class="card-skeleton">
+          <div class="shimmer-bg shimmer-text" style="width: 50%;"></div>
+          <div style="display: flex; gap: 16px; align-items: center; width: 100%; margin-top: 16px;">
+            <div class="shimmer-bg shimmer-circle" style="width: 80px; height: 80px;"></div>
+          </div>
+        </div>
+      </article>
+
+      <!-- 8.5. Precipitation Card (Rain & Snow) -->
+      <article class="glass flex fade-up" id="currentPrecipitationCard" style="flex-direction: column; justify-content: space-between; min-height: 250px;">
+        <h3 style="font-size: var(--text-card-title); font-weight: 600; margin-bottom: 8px;"><i class="fa-solid fa-cloud-showers-water"></i> Precipitation</h3>
+        
+        <div class="card-content" style="width: 100%; display: flex; flex-direction: column; gap: 12px; justify-content: space-between;">
+          <div style="text-align: center;">
+            <div style="font-size: 11px; color: var(--subtext); margin-bottom: 4px;">RAIN PROBABILITY</div>
+            <div style="font-size: var(--text-value); font-weight: 700; color: var(--secondary);" id="rainChanceValue">0%</div>
+          </div>
+          
+          <div style="border-top: 1px solid var(--border); padding-top: 10px; font-size: 0.85rem; display: flex; flex-direction: column; gap: 4px;">
+            <div>
+              <span style="color: var(--subtext);">Rain Volume (1h):</span>
+              <strong style="float: right;" id="rainVolumeValue">0 mm</strong>
+            </div>
+            <div>
+              <span style="color: var(--subtext);">Snow Volume (1h):</span>
+              <strong style="float: right;" id="snowVolumeValue">0 mm</strong>
+            </div>
+          </div>
+          
+          <!-- Progress Bar visualizer -->
+          <div style="background: rgba(0,0,0,0.15); height: 6px; border-radius: 3px; overflow: hidden; width: 100%;">
+            <div id="precipitationProgressBar" style="background: linear-gradient(90deg, var(--secondary), var(--primary)); width: 0%; height: 100%; transition: width var(--transition-slow);"></div>
+          </div>
+        </div>
+
+        <div class="card-skeleton">
+          <div class="shimmer-bg shimmer-text" style="width: 50%;"></div>
+          <div class="shimmer-bg shimmer-text" style="width: 40%; height: 28px; align-self: center; margin: 12px 0;"></div>
+        </div>
+      </article>
+
+    </div>
+
+    <!-- 9. Weather Map Section -->
+    <section class="section flex" style="flex-direction: column; gap: var(--spacing-internal);">
+      <h3 style="font-size: var(--text-card-title); font-weight: 600;"><i class="fa-solid fa-map-location-dot"></i> Interactive Weather Map</h3>
+      
+      <div class="glass fade-up" id="mapContainer" style="position: relative; overflow: hidden; border-radius: var(--radius); border: 1px solid var(--border); background: var(--card); min-height: 400px; display: flex; flex-direction: column;">
+        <!-- Map controls overlay -->
+        <div style="position: absolute; top: 12px; right: 12px; z-index: 1000; display: flex; gap: 8px;">
+          <button id="mapRecenterBtn" class="glass icon-btn" title="Recenter to active station" style="background: rgba(15,23,42,0.65); border: 1px solid var(--border); color: #fff;">
+            <i class="fa-solid fa-location-crosshairs"></i>
+          </button>
+          <button id="mapFullscreenBtn" class="glass icon-btn" title="Toggle Fullscreen" style="background: rgba(15,23,42,0.65); border: 1px solid var(--border); color: #fff;">
+            <i class="fa-solid fa-expand"></i>
+          </button>
+        </div>
+        
+        <!-- Interactive Leaflet map container -->
+        <div id="mapElement" style="flex-grow: 1; height: 350px; z-index: 1;"></div>
+        
+        <!-- Weather Overlay Layer switcher buttons -->
+        <div id="mapLayerControls" style="display: flex; justify-content: center; gap: 8px; padding: 12px; border-top: 1px solid var(--border); background: var(--bg); z-index: 2; flex-wrap: wrap;">
+          <button class="glass layer-btn active" data-layer="none" style="padding: 6px 12px; font-size: 12px; font-weight: 700; border-radius: var(--radius-sm); border: 1px solid var(--border); cursor: pointer; color: var(--text);">Map Only</button>
+          <button class="glass layer-btn" data-layer="rain" style="padding: 6px 12px; font-size: 12px; font-weight: 700; border-radius: var(--radius-sm); border: 1px solid var(--border); cursor: pointer; color: var(--text);"><i class="fa-solid fa-cloud-showers-heavy"></i> Rain</button>
+          <button class="glass layer-btn" data-layer="temp" style="padding: 6px 12px; font-size: 12px; font-weight: 700; border-radius: var(--radius-sm); border: 1px solid var(--border); cursor: pointer; color: var(--text);"><i class="fa-solid fa-temperature-high"></i> Temp</button>
+          <button class="glass layer-btn" data-layer="wind" style="padding: 6px 12px; font-size: 12px; font-weight: 700; border-radius: var(--radius-sm); border: 1px solid var(--border); cursor: pointer; color: var(--text);"><i class="fa-solid fa-wind"></i> Wind</button>
+          <button class="glass layer-btn" data-layer="clouds" style="padding: 6px 12px; font-size: 12px; font-weight: 700; border-radius: var(--radius-sm); border: 1px solid var(--border); cursor: pointer; color: var(--text);"><i class="fa-solid fa-cloud"></i> Clouds</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Row layout for Favorite Cities, Recent Searches, and Timelines -->
+    <div class="grid section" style="grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: var(--spacing-gap);">
+      
+      <!-- 10. Favorite Cities -->
+      <article class="glass flex fade-up" style="flex-direction: column; gap: var(--spacing-internal);">
+        <h3 style="font-size: var(--text-card-title); font-weight: 600;"><i class="fa-solid fa-heart" style="color: #EF4444;"></i> Favorite Cities</h3>
+        
+        <div class="favorites-grid" id="favoritesContainer">
+          <!-- Dynamically loaded via script -->
+        </div>
+
+        <button id="addFavoriteBtn" class="glass" style="width: 100%; margin-top: 12px; padding: 12px; border-radius: var(--radius-button); font-weight: 700; cursor: pointer; text-align: center; display: inline-flex; justify-content: center; align-items: center; gap: 8px; border: 1px solid var(--border); transition: all var(--transition);">
+          <i class="fa-solid fa-plus"></i> Add Current City
+        </button>
+        
+        <!-- Share and Export triggers panels -->
+        <div style="display: flex; gap: 8px; margin-top: 8px; width: 100%;">
+          <button id="shareWeatherBtn" class="glass" style="flex: 1; padding: 10px; font-size: 12px; border-radius: var(--radius-button); font-weight: 700; cursor: pointer; text-align: center; display: inline-flex; justify-content: center; align-items: center; gap: 4px; border: 1px solid var(--border);">
+            <i class="fa-solid fa-share-nodes"></i> Share
+          </button>
+          <button id="exportReportBtn" class="glass" style="flex: 1; padding: 10px; font-size: 12px; border-radius: var(--radius-button); font-weight: 700; cursor: pointer; text-align: center; display: inline-flex; justify-content: center; align-items: center; gap: 4px; border: 1px solid var(--border);">
+            <i class="fa-solid fa-file-arrow-down"></i> Export
+          </button>
+        </div>
+      </article>
+
+      <!-- 11. Recent Searches -->
+      <article class="glass flex fade-up" style="flex-direction: column; gap: var(--spacing-internal);">
+        <h3 style="font-size: var(--text-card-title); font-weight: 600;"><i class="fa-solid fa-history"></i> Recent Searches</h3>
+        
+        <div class="recents-flex" id="historyContainer">
+          <!-- Dynamically loaded via script -->
+        </div>
+      </article>
+
+      <!-- 11.5. Weather Timeline -->
+      <article class="glass flex fade-up" style="flex-direction: column; gap: var(--spacing-internal);">
+        <h3 style="font-size: var(--text-card-title); font-weight: 600;"><i class="fa-solid fa-timeline"></i> Weather Timeline</h3>
+        
+        <div class="timeline-container" id="timelineContainer" style="margin-top: 12px;">
+          <!-- Dynamically loaded via script -->
+        </div>
+      </article>
+
+    </div>
+
+    <!-- 12. Footer -->
+    <footer class="footer">
+      <div class="footer-links">
+        <span><i class="fa-solid fa-cloud"></i> Weather Dashboard</span>
+        <span>&bull;</span>
+        <span><i class="fa-solid fa-code"></i> HTML CSS JavaScript</span>
+        <span>&bull;</span>
+        <span><i class="fa-solid fa-mobile-screen-button"></i> Fully Responsive</span>
+      </div>
+      <p style="font-size: 12px; color: var(--subtext);">Designed for Premium Weather Tracking &bull; &copy; 2026</p>
+    </footer>
+
+  </div>
+
+  <!-- Settings Modal Dialog popup -->
+  <div id="settingsModal" class="modal-backdrop" style="display: none;">
+    <div class="modal-content glass">
+      <div class="modal-header">
+        <h3 style="font-size: 1.2rem; font-weight: 700; display: flex; align-items: center; gap: 8px;">
+          <i class="fa-solid fa-gear"></i> Dashboard Settings
+        </h3>
+        <button id="closeSettingsBtn" class="icon-btn" style="width: 32px; height: 32px; font-size: 14px;">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+      <div class="modal-body" style="display: flex; flex-direction: column; gap: 16px;">
+        
+        <div class="setting-item">
+          <label style="font-size: 14px; font-weight: 600;">Temperature Unit</label>
+          <select id="settingUnit" class="glass" style="padding: 6px 12px; font-size: 14px; border-radius: var(--radius-sm); border: 1px solid var(--border); outline: none; background: var(--card); color: var(--text);">
+            <option value="C">Celsius (°C)</option>
+            <option value="F">Fahrenheit (°F)</option>
+          </select>
+        </div>
+
+        <div class="setting-item">
+          <label style="font-size: 14px; font-weight: 600;">Theme Preference</label>
+          <select id="settingTheme" class="glass" style="padding: 6px 12px; font-size: 14px; border-radius: var(--radius-sm); border: 1px solid var(--border); outline: none; background: var(--card); color: var(--text);">
+            <option value="dark">Dark Theme</option>
+            <option value="light">Light Theme</option>
+          </select>
+        </div>
+
+        <div class="setting-item">
+          <label style="font-size: 14px; font-weight: 600;">Auto-Refresh Rate</label>
+          <select id="settingInterval" class="glass" style="padding: 6px 12px; font-size: 14px; border-radius: var(--radius-sm); border: 1px solid var(--border); outline: none; background: var(--card); color: var(--text);">
+            <option value="5">5 Minutes</option>
+            <option value="10">10 Minutes</option>
+            <option value="30">30 Minutes</option>
+          </select>
+        </div>
+
+        <div class="setting-item" style="border-top: 1px solid var(--border); padding-top: 16px; margin-top: 8px;">
+          <button id="resetAppBtn" class="glass" style="background: #EF4444; color: white; border-color: transparent; width: 100%; padding: 12px; font-weight: 700; border-radius: var(--radius-button); text-align: center; justify-content: center; cursor: pointer; display: inline-flex; align-items: center; gap: 8px;">
+            <i class="fa-solid fa-trash-can"></i> Reset Dashboard
+          </button>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  <!-- Profile & Login Modal Dialog popup -->
+  <div id="profileModal" class="modal-backdrop" style="display: none;">
+    <div class="modal-content glass">
+      <div class="modal-header">
+        <h3 id="profileModalTitle" style="font-size: 1.2rem; font-weight: 700; display: flex; align-items: center; gap: 8px;">
+          <i class="fa-solid fa-user-gear"></i> User Profile
+        </h3>
+        <button id="closeProfileBtn" class="icon-btn" style="width: 32px; height: 32px; font-size: 14px;">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+      
+      <!-- Guest State (Sign In / Register form) -->
+      <div id="profileGuestState" class="modal-body" style="display: flex; flex-direction: column; gap: 16px;">
+        <p style="font-size: 13px; color: var(--subtext); margin-bottom: 8px;">Sign in to customize your weather tracking, save locations, and unlock custom dashboard profiles (optional).</p>
+        
+        <form id="loginForm" style="display: flex; flex-direction: column; gap: 12px;">
+          <div style="display: flex; flex-direction: column; gap: 4px;">
+            <label for="loginUsername" style="font-size: 12px; font-weight: 600; color: var(--text); text-align: left; display: block; width: 100%;">Username or Email</label>
+            <input type="text" id="loginUsername" class="glass" required placeholder="Enter name or email" style="padding: 10px 14px; font-size: 13px; border-radius: var(--radius-sm); border: 1px solid var(--border); outline: none; background: rgba(0,0,0,0.1); color: var(--text); width: 100%;">
+          </div>
+          <div style="display: flex; flex-direction: column; gap: 4px;">
+            <label for="loginPassword" style="font-size: 12px; font-weight: 600; color: var(--text); text-align: left; display: block; width: 100%;">Password</label>
+            <input type="password" id="loginPassword" class="glass" required placeholder="••••••••" style="padding: 10px 14px; font-size: 13px; border-radius: var(--radius-sm); border: 1px solid var(--border); outline: none; background: rgba(0,0,0,0.1); color: var(--text); width: 100%;">
+          </div>
+          <button type="submit" class="glass" style="background: var(--primary); color: white; border-color: transparent; padding: 12px; font-weight: 700; border-radius: var(--radius-button); text-align: center; justify-content: center; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; margin-top: 8px; width: 100%;">
+            <i class="fa-solid fa-right-to-bracket"></i> Sign In
+          </button>
+        </form>
+        
+        <div style="text-align: center; margin-top: 8px; font-size: 12px; color: var(--subtext);">
+          Don't have an account? <a href="#" id="toggleSignUpBtn" style="color: var(--primary); font-weight: 600; text-decoration: none;">Create Account</a>
+        </div>
+      </div>
+      
+      <!-- Authenticated State (Welcome card & Log out) -->
+      <div id="profileAuthState" class="modal-body" style="display: none; flex-direction: column; gap: 16px; text-align: center;">
+        <div class="profile-avatar" id="authAvatarDisplay" style="width: 72px; height: 72px; font-size: 28px; margin: 0 auto 8px auto;">K</div>
+        <h4 id="authWelcomeName" style="font-size: var(--text-card-title); font-weight: 700;">Welcome, Guest!</h4>
+        <p style="font-size: 13px; color: var(--subtext);">Logged in successfully! Your weather dashboard preferences are synced to your cloud profile.</p>
+        
+        <div style="border-top: 1px solid var(--border); padding-top: 16px; margin-top: 8px;">
+          <button id="logoutBtn" class="glass" style="background: rgba(239, 68, 68, 0.15); color: #EF4444; border-color: rgba(239, 68, 68, 0.25); width: 100%; padding: 12px; font-weight: 700; border-radius: var(--radius-button); text-align: center; justify-content: center; cursor: pointer; display: inline-flex; align-items: center; gap: 8px;">
+            <i class="fa-solid fa-right-from-bracket"></i> Log Out
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Global Toast Notifications Stack -->
+  <div class="toast-container" id="toastContainer"></div>
+
+</body>
+</html>
